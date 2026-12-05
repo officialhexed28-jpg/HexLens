@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<title>HexLens — Reverse engineer Android libraries on your phone</title>
+<meta name="description" content="ARM64 / ARM32 disassembler, pseudocode, flow graphs, patcher, IL2CPP inspector and Python scripting, right on your Android phone. No root needed.">
+<meta property="og:title" content="HexLens">
+<meta property="og:description" content="Disassemble, patch and script Android .so libraries on your phone.">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #0b0f14; --bg2: #10161d; --panel: #151c25; --line: #243140; --text: #e6edf3; --dim: #93a1b1;
+    --accent: #4fc3f7; --accent2: #3b82f6; --name: #e5c07b; --num: #98d1a0; --str: #e08e79; --kw: #c678dd;
+    --com: #6fa86f; --red: #e0574f; --green: #4cc35e;
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.65 var(--sans); overflow-x: hidden; }
+  html[data-lang="en"] .tl, html[data-lang="tl"] .en { display: none !important; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  img { max-width: 100%; display: block; }
+  .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  code, kbd { font-family: var(--mono); font-size: .88em; }
+  code { color: var(--name); overflow-wrap: anywhere; }
+  kbd { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px;
+        background: var(--bg2); color: var(--text); white-space: nowrap; }
+
+  /* Navigation */
+  nav { position: sticky; top: 0; z-index: 20; background: rgba(11,15,20,.78); backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(36,49,64,.7); }
+  nav .wrap { display: flex; align-items: center; gap: 22px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 700 19px var(--mono); color: var(--text); }
+  .brand:hover { text-decoration: none; }
+  .logo { position: relative; flex: none; overflow: hidden; width: 34px; height: 34px; border-radius: 9px;
+          background: radial-gradient(circle at 37% 30%, #3d6e92, #1b2e40 45%, #0a0e13); }
+  .logo img { position: absolute; width: 150%; max-width: none; height: 150%; left: -25%; top: -25%; }
+  .links { display: flex; gap: 22px; margin-left: auto; }
+  .links a { color: var(--dim); font-size: 15px; }
+  .links a:hover { color: var(--text); text-decoration: none; }
+  .lang { border: 1px solid var(--line); background: var(--bg2); color: var(--text); border-radius: 999px;
+          padding: 6px 13px; font: 600 13px var(--mono); cursor: pointer; }
+  .navdl { padding: 8px 16px; border-radius: 8px; background: var(--accent); color: #06202c; font-weight: 700; font-size: 14px; }
+  .navdl:hover { text-decoration: none; filter: brightness(1.1); }
+
+  /* Hero */
+  .hero { position: relative; padding: 72px 0 56px; isolation: isolate; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: 0; z-index: -2;
+    background-image: linear-gradient(rgba(79,195,247,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(79,195,247,.07) 1px, transparent 1px);
+    background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse at 50% 0, #000 20%, transparent 75%);
+    mask-image: radial-gradient(ellipse at 50% 0, #000 20%, transparent 75%); }
+  .hero::after { content: ""; position: absolute; z-index: -1; width: 620px; height: 620px; right: -180px; top: -140px;
+    background: radial-gradient(circle, rgba(59,130,246,.28), transparent 65%); }
+  .hero .wrap { display: grid; grid-template-columns: 1.2fr .8fr; gap: 48px; align-items: center; }
+  .pill { display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
+          background: rgba(21,28,37,.8); font: 600 13px var(--mono); color: var(--dim); }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+  h1 { font-size: clamp(36px, 6.2vw, 64px); line-height: 1.08; letter-spacing: -.03em; margin: 22px 0 18px; }
+  .grad { display: block; background:linear-gradient(95deg, #7dd9ff, #4fc3f7 35%, #6d8bff 70%, #c678dd); -webkit-background-clip: text;
+          background-clip: text; color: transparent; }
+  .lead { font-size: 18px; color: var(--dim); max-width: 540px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 26px; border-radius: 12px; font-weight: 700; font-size: 17px; }
+  .btn:hover { text-decoration: none; transform: translateY(-2px); }
+  .btn { transition: transform .15s ease, box-shadow .15s ease; }
+  .btn.main { background: linear-gradient(135deg, #7dd9ff, var(--accent) 45%, var(--accent2)); color: #05192a; box-shadow: 0 10px 30px rgba(79,195,247,.3); }
+  .btn.ghost { border: 1px solid var(--line); color: var(--text); background: rgba(21,28,37,.7); }
+  .btn svg { width: 20px; height: 20px; flex: none; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 24px; font-size: 14px; color: var(--dim); }
+  .badges > span::before { content: "✓ "; color: var(--num); font-weight: 700; }
+
+  .phone { position: relative; width: min(300px, 80vw); margin: 0 auto; padding: 9px; border-radius: 38px;
+           background: linear-gradient(160deg, #3a4a5c, #141b23 40%, #0d1218); box-shadow: 0 30px 70px rgba(0,0,0,.6), 0 0 0 1px #2a3948; }
+  .phone img { width: 100%; height: auto; border-radius: 30px; }
+  .stage { position: relative; }
+  .chip { position: absolute; padding: 9px 13px; border-radius: 10px; border: 1px solid var(--line); background: rgba(16,22,29,.94);
+          font: 13px var(--mono); box-shadow: 0 12px 28px rgba(0,0,0,.45); white-space: nowrap; animation: float 6s ease-in-out infinite; }
+  .chip.a { left: -14px; top: 22%; }
+  .chip.b { right: -10px; top: 58%; animation-delay: -2.5s; }
+  .chip.c { left: 0; bottom: 8%; animation-delay: -4s; }
+  @keyframes float { 50% { transform: translateY(-9px); } }
+  .k { color: var(--kw); } .s { color: var(--str); } .c { color: var(--com); } .n { color: var(--num); } .f { color: var(--name); } .m { color: #61afef; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .stats div { background: var(--bg2); padding: 20px 10px; text-align: center; }
+  .stats b { display: block; font: 800 28px var(--mono); color: var(--accent); }
+  .stats span { font-size: 13px; color: var(--dim); }
+
+  section { padding: 84px 0 0; }
+  .eyebrow { font: 600 13px var(--mono); color: var(--com); }
+  h2 { font-size: clamp(28px, 4.4vw, 42px); line-height: 1.15; letter-spacing: -.02em; margin: 6px 0 12px; }
+  .sub { color: var(--dim); max-width: 620px; margin-bottom: 34px; }
+
+  /* Features */
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(3, 1fr); }
+  .card { position: relative; background: linear-gradient(165deg, var(--panel), var(--bg2)); border: 1px solid var(--line); border-radius: 16px; padding: 24px;
+          transition: transform .18s ease, border-color .18s ease; }
+  .card:hover { transform: translateY(-4px); border-color: #3b5874; }
+  .card .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: rgba(79,195,247,.12); color: var(--accent); margin-bottom: 16px; }
+  .card .ico svg { width: 23px; height: 23px; }
+  .card h3 { font-size: 18px; margin-bottom: 6px; }
+  .card p { color: var(--dim); font-size: 15px; }
+  .card.wide { grid-column: span 2; }
+  .tag { display: inline-block; font: 700 11px var(--mono); padding: 2px 8px; border-radius: 999px; background: rgba(198,120,221,.16); color: var(--kw); vertical-align: middle; margin-left: 6px; }
+
+  /* Showcase */
+  .show { display: grid; grid-template-columns: 1fr 340px; gap: 40px; align-items: center; }
+  .tabs { display: grid; gap: 10px; }
+  .tab { text-align: left; width: 100%; background: transparent; border: 1px solid transparent; border-radius: 14px; padding: 15px 18px; color: var(--text); cursor: pointer; font: inherit; }
+  .tab b { display: block; font: 700 16px var(--mono); }
+  .tab small { display: block; color: var(--dim); font-size: 14px; }
+  .tab:hover { background: var(--bg2); }
+  .tab[aria-selected="true"] { background: var(--panel); border-color: #3b5874; }
+  .tab[aria-selected="true"] b { color: var(--accent); }
+
+  /* How to use */
+  .steps { counter-reset: step; display: grid; gap: 16px; list-style: none; }
+  .step { counter-increment: step; display: grid; grid-template-columns: 56px 1fr; gap: 18px; background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+  .step::before { content: counter(step, decimal-leading-zero); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px;
+                  font: 800 18px var(--mono); color: var(--accent); background: rgba(79,195,247,.1); border: 1px solid rgba(79,195,247,.28); }
+  .step h3 { font-size: 19px; margin-bottom: 8px; }
+  .step ul { padding-left: 19px; color: #c3cfdb; }
+  .step li { margin-bottom: 5px; }
+  .step > div { min-width: 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 2px; }
+
+  /* Code */
+  .code { background: #080b0f; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .code header { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); font: 13px var(--mono); color: var(--dim); }
+  .copy { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 5px 12px; font: 600 12px var(--mono); cursor: pointer; }
+  pre { padding: 20px; overflow-x: auto; font: 13.5px/1.75 var(--mono); }
+  .two { display: grid; grid-template-columns: 1.1fr .9fr; gap: 20px; align-items: start; }
+  .two > * { min-width: 0; }
+  .api { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 8px 20px; }
+  .api dt { font: 700 13px var(--mono); color: var(--name); padding-top: 12px; overflow-wrap: anywhere; }
+  .api dd { color: var(--dim); font-size: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .api dd:last-child { border: 0; }
+  .warn { margin-top: 16px; padding: 14px 18px; border-radius: 12px; background: rgba(229,192,123,.09); border: 1px solid rgba(229,192,123,.3); color: #ecd6aa; font-size: 14px; }
+
+  /* FAQ */
+  details { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; }
+  summary { cursor: pointer; padding: 17px 20px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 14px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--accent); font: 700 20px/1 var(--mono); }
+  details[open] summary::after { content: "−"; }
+  details p { padding: 0 20px 18px; color: var(--dim); }
+
+  .final { margin-top: 96px; text-align: center; padding: 56px 24px; border-radius: 24px; border: 1px solid #2d4a66;
+           background: radial-gradient(ellipse at 50% 0, rgba(59,130,246,.3), transparent 70%), var(--bg2); }
+  .final .cta { justify-content: center; }
+  .final p { color: var(--dim); }
+  footer { margin-top: 64px; padding: 30px 0 46px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; text-align: center; }
+
+  .js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .5s ease, transform .5s ease; }
+  .js .reveal.in { opacity: 1; transform: none; }
+
+  @media (max-width: 920px) {
+    .links { display: none; }
+    .lang { margin-left: auto; }
+    .hero { padding-top: 44px; }
+    .hero .wrap, .show, .two { grid-template-columns: minmax(0, 1fr); }
+    .hero .wrap { text-align: center; }
+    .lead { margin: 0 auto; }
+    .cta, .badges { justify-content: center; }
+    .stage { margin-top: 8px; }
+    .chip.a { left: 0; } .chip.b { right: 0; }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .tabs { display: flex; overflow-x: auto; padding-bottom: 8px; }
+    .tab { flex: 0 0 auto; width: auto; border-color: var(--line); padding: 10px 16px; }
+    .tab small { display: none; }
+    .tabtext { text-align: center; }
+  }
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .card.wide { grid-column: auto; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .step { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; }
+    .step::before { width: 46px; height: 46px; }
+    nav .wrap { gap: 12px; }
+    .navdl { padding: 7px 12px; }
+    .btn { width: 100%; justify-content: center; }
+    section { padding-top: 66px; }
+    .chip { font-size: 11px; }
+  }
+  .tabtext { color: var(--dim); margin-top: 8px; min-height: 3.4em; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .chip { animation: none; }
+    .js .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="3" width="8" height="5" rx="1"/><rect x="2" y="16" width="8" height="5" rx="1"/><rect x="14" y="16" width="8" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></symbol>
+  <symbol id="i-py" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l5 5-5 5M12 18h8"/></symbol>
+  <symbol id="i-patch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L20 7a2.1 2.1 0 00-3-3L5 16zM14 7l3 3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-unity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14m0 0l-3-3m3 3l3-3M17 21V7m0 0l-3 3m3-3l3 3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/></symbol>
+</svg>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="logo"><img src="icon.png" alt=""></span>HexLens</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="#how"><span class="en">How to use</span><span class="tl">Paano gamitin</span></a>
+      <a href="#python">Python</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <button class="lang" type="button" id="lang" aria-label="Switch language / Palitan ang wika"><span class="en">Tagalog</span><span class="tl">English</span></button>
+    <a class="navdl" data-github href="#install">Download</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <span class="pill"><i></i><span class="en">New: Python scripting</span><span class="tl">Bago: Python scripting</span></span>
+      <h1>
+        <span class="en">Reverse engineer Android libraries. <span class="grad">On your phone.</span></span>
+        <span class="tl">Suriin ang Android libraries. <span class="grad">Sa phone mo mismo.</span></span>
+      </h1>
+      <p class="lead">
+        <span class="en">An ARM64 / ARM32 disassembler with pseudocode, flow graphs, a patcher, an IL2CPP inspector and a built-in Python editor.</span>
+        <span class="tl">ARM64 / ARM32 disassembler na may pseudocode, flow graph, patcher, IL2CPP inspector at sariling Python editor.</span>
+      </p>
+      <div class="cta">
+        <a class="btn main" data-github href="#install"><svg><use href="#i-dl"/></svg><span class="en">Download on GitHub</span><span class="tl">I-download sa GitHub</span></a>
+        <a class="btn ghost" href="#how"><span class="en">How to use →</span><span class="tl">Paano gamitin →</span></a>
+      </div>
+      <div class="badges">
+        <span>Android 8.0+</span>
+        <span><span class="en">No root</span><span class="tl">Walang root</span></span>
+        <span><span class="en">Works offline</span><span class="tl">Gumagana offline</span></span>
+        <span><span class="en">About 31 MB</span><span class="tl">Mga 31 MB</span></span>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="phone"><img src="shots/disasm.png" width="640" height="1422" alt="HexLens showing ARM64 disassembly"></div>
+      <div class="chip a"><span class="m">bl</span> <span class="f">clock_gettime@plt</span></div>
+      <div class="chip b"><span class="k">if</span> (!w0) { … }</div>
+      <div class="chip c">hexlens.<span class="f">ret_true</span>(addr)</div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="stats reveal">
+    <div><b>2</b><span>ARM64 + ARM32</span></div>
+    <div><b>8</b><span><span class="en">languages</span><span class="tl">na wika</span></span></div>
+    <div><b>5</b><span><span class="en">example scripts</span><span class="tl">halimbawang script</span></span></div>
+    <div><b>0</b><span><span class="en">root required</span><span class="tl">root na kailangan</span></span></div>
+  </div>
+
+  <section id="features">
+    <p class="eyebrow">; features</p>
+    <h2><span class="en">A reversing workbench in your pocket</span><span class="tl">Kumpletong pang-reverse sa bulsa mo</span></h2>
+    <p class="sub"><span class="en">From opening a library to saving a patched copy.</span><span class="tl">Mula pagbukas ng library hanggang pag-save ng patched na kopya.</span></p>
+    <div class="grid">
+      <article class="card wide reveal"><div class="ico"><svg><use href="#i-cpu"/></svg></div><h3>Disassembly</h3>
+        <p><span class="en">ARM64 and ARM32 with function names, strings, PLT imports, C++ classes, hex view and cross-references.</span><span class="tl">ARM64 at ARM32 na may pangalan ng function, strings, PLT imports, C++ classes, hex view at cross-references.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-graph"/></svg></div><h3>Pseudocode &amp; graphs</h3>
+        <p><span class="en">Structured pseudocode for ARM64, flow graphs and call graphs.</span><span class="tl">Pseudocode para sa ARM64, flow graph at call graph.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-py"/></svg></div><h3>Python</h3>
+        <p><span class="en">Search, rename, comment and patch in bulk with your own scripts.</span><span class="tl">Maghanap, mag-rename, mag-comment at mag-patch nang maramihan gamit ang script.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-patch"/></svg></div><h3>Patcher</h3>
+        <p><span class="en">NOP, flip branches, force return values, then save a new .so. The original stays untouched.</span><span class="tl">NOP, baliktarin ang branch, palitan ang return, tapos i-save bilang bagong .so. Hindi nagagalaw ang original.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-search"/></svg></div><h3>Search</h3>
+        <p><span class="en">Names, strings, float and bool functions, disassembly text and byte patterns.</span><span class="tl">Pangalan, strings, float at bool na function, disasm text at byte pattern.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-box"/></svg></div><h3><span class="en">Open anything</span><span class="tl">Buksan ang kahit alin</span></h3>
+        <p><span class="en">Pick a library from an installed app, or open a .so, ELF or APK file.</span><span class="tl">Pumili ng library sa naka-install na app, o magbukas ng .so, ELF o APK.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-unity"/></svg></div><h3>IL2CPP<span class="tag">BETA</span></h3>
+        <p><span class="en">Classes, field offsets, method offsets and a C# dump for Unity games.</span><span class="tl">Classes, field offset, method offset at C# dump para sa Unity games.</span></p></article>
+      <article class="card reveal"><div class="ico"><svg><use href="#i-diff"/></svg></div><h3>Diff &amp; export</h3>
+        <p><span class="en">Compare two versions of a library. Export .lst, .c, .cs or a patched .so.</span><span class="tl">I-compare ang dalawang version. Mag-export ng .lst, .c, .cs o patched .so.</span></p></article>
+      <article class="card wide reveal"><div class="ico"><svg><use href="#i-shield"/></svg></div><h3><span class="en">Offline and private</span><span class="tl">Offline at pribado</span></h3>
+        <p><span class="en">HexLens has no internet permission, so what you analyze stays on your phone.</span><span class="tl">Walang internet permission ang HexLens, kaya nananatili sa phone mo ang sinusuri mo.</span></p></article>
+    </div>
+  </section>
+
+  <section id="screens">
+    <p class="eyebrow">; screens</p>
+    <h2><span class="en">See it in action</span><span class="tl">Tingnan kung paano ito</span></h2>
+    <div class="show reveal">
+      <div>
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" aria-selected="true" data-shot="disasm" data-en="Every line colored like a desktop disassembler." data-tl="May kulay ang bawat linya gaya ng desktop disassembler."><b>Disassembly</b><small>ARM64 / ARM32</small></button>
+          <button class="tab" role="tab" aria-selected="false" data-shot="pseudocode" data-en="Press F5 to read a function as structured, C-like code." data-tl="Pindutin ang F5 para basahin ang function na parang C code."><b>Pseudocode</b><small>F5</small></button>
+          <button class="tab" role="tab" aria-selected="false" data-shot="graph" data-en="Follow the flow: green is taken, red is not taken, blue is always." data-tl="Sundan ang daloy: berde kapag tumalon, pula kapag hindi, asul kapag palagi."><b>Flow graph</b><small>flow / calls</small></button>
+          <button class="tab" role="tab" aria-selected="false" data-shot="menu" data-en="Long-press a line for xrefs, rename, comment, bookmark and patch." data-tl="I-long-press ang linya para sa xrefs, rename, comment, bookmark at patch."><b>Edit menu</b><small>long-press</small></button>
+          <button class="tab" role="tab" aria-selected="false" data-shot="python" data-en="Write a script, press Run and read the output below." data-tl="Sumulat ng script, pindutin ang Run at basahin ang output sa baba."><b>Python</b><small>import hexlens</small></button>
+          <button class="tab" role="tab" aria-selected="false" data-shot="home" data-en="Start from an installed app, a file or a script." data-tl="Magsimula sa naka-install na app, file o script."><b>Home</b><small>start page</small></button>
+        </div>
+        <p class="tabtext" id="tabtext" aria-live="polite"></p>
+      </div>
+      <div class="phone"><img id="shot" src="shots/disasm.png" width="640" height="1422" alt="Disassembly screen" loading="lazy"></div>
+    </div>
+  </section>
+
+  <section id="how">
+    <p class="eyebrow">; how to use</p>
+    <h2><span class="en">How to use HexLens</span><span class="tl">Paano gamitin ang HexLens</span></h2>
+    <p class="sub"><span class="en">Eight steps from installing to scripting. Swipe the top toolbar and the tab bar to reach everything.</span><span class="tl">Walong hakbang mula install hanggang scripting. I-swipe ang toolbar at tab bar sa taas para makita lahat.</span></p>
+    <ol class="steps">
+      <li class="step reveal" id="install"><div>
+        <h3><span class="en">Install</span><span class="tl">I-install</span></h3>
+        <ul class="en">
+          <li>Tap <a data-github href="#install">Download on GitHub</a>, then under <b>Assets</b> tap <code>HexLens.apk</code>.</li>
+          <li>Open the file. If Android asks, allow your browser to install apps.</li>
+          <li>A short tutorial appears the first time. You can reopen help with <kbd>?</kbd>.</li>
+        </ul>
+        <ul class="tl">
+          <li>Pindutin ang <a data-github href="#install">I-download sa GitHub</a>, tapos sa <b>Assets</b> pindutin ang <code>HexLens.apk</code>.</li>
+          <li>Buksan ang file. Kapag nagtanong ang Android, payagan ang browser na mag-install ng app.</li>
+          <li>May maikling tutorial sa unang bukas. Mabubuksan ulit ang tulong sa <kbd>?</kbd>.</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3><span class="en">Open a library</span><span class="tl">Magbukas ng library</span></h3>
+        <ul class="en">
+          <li><kbd>Installed apps…</kbd> — pick an app, then one of its <code>.so</code> libraries.</li>
+          <li><kbd>File (.so / ELF / APK)…</kbd> — open a file from storage.</li>
+          <li>Anything you opened is listed under <b>Recent</b>. Change the language on the start page.</li>
+        </ul>
+        <ul class="tl">
+          <li><kbd>Installed apps…</kbd> — pumili ng app, tapos ng <code>.so</code> library nito.</li>
+          <li><kbd>File (.so / ELF / APK)…</kbd> — magbukas ng file mula sa storage.</li>
+          <li>Nasa <b>Recent</b> ang mga nabuksan mo. Pwedeng palitan ang wika sa start page.</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3><span class="en">Read the code</span><span class="tl">Basahin ang code</span></h3>
+        <ul class="en">
+          <li>Tap a line to select it. Tap it again to follow a branch, call or string.</li>
+          <li><kbd>‹ Back</kbd> returns to where you came from. <kbd>Jump</kbd> goes to an address or name.</li>
+          <li>The box on top searches the disassembly: <kbd>▲</kbd> <kbd>▼</kbd> for the next match, <kbd>ALL</kbd> for every match.</li>
+          <li><kbd>F5</kbd> shows pseudocode of the current function (ARM64 only).</li>
+        </ul>
+        <ul class="tl">
+          <li>I-tap ang linya para piliin. I-tap ulit para sundan ang branch, call o string.</li>
+          <li>Bumabalik ang <kbd>‹ Back</kbd> sa pinanggalingan mo. Pumupunta ang <kbd>Jump</kbd> sa address o pangalan.</li>
+          <li>Naghahanap sa disasm ang box sa taas: <kbd>▲</kbd> <kbd>▼</kbd> sa susunod, <kbd>ALL</kbd> para sa lahat.</li>
+          <li>Ipinapakita ng <kbd>F5</kbd> ang pseudocode ng function (ARM64 lang).</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3><span class="en">Graphs, xrefs and search</span><span class="tl">Graph, xrefs at search</span></h3>
+        <ul class="en">
+          <li><kbd>Graph</kbd> — <b>flow</b> of a function, or <b>calls</b> to see who calls it and what it calls.</li>
+          <li>Arrows: <span class="dot" style="background:var(--green)"></span>taken <span class="dot" style="background:var(--red)"></span>not taken <span class="dot" style="background:var(--accent2)"></span>always. Drag to move, pinch to zoom, double-tap to center.</li>
+          <li><kbd>Xrefs</kbd> lists every place that refers to the selected address.</li>
+          <li><kbd>Search</kbd> finds names, disassembly text or bytes. Try <code>sub_</code>, <code>bool</code>, <code>float</code>, <code>http</code> or <code>1F 20 ?? D5</code>.</li>
+        </ul>
+        <ul class="tl">
+          <li><kbd>Graph</kbd> — <b>flow</b> ng function, o <b>calls</b> para makita kung sino ang tumatawag at tinatawag.</li>
+          <li>Mga linya: <span class="dot" style="background:var(--green)"></span>tumalon <span class="dot" style="background:var(--red)"></span>hindi <span class="dot" style="background:var(--accent2)"></span>palagi. I-drag para igalaw, pinch para mag-zoom, double-tap para igitna.</li>
+          <li>Inililista ng <kbd>Xrefs</kbd> ang lahat ng tumutukoy sa napiling address.</li>
+          <li>Hinahanap ng <kbd>Search</kbd> ang pangalan, disasm text o bytes. Subukan ang <code>sub_</code>, <code>bool</code>, <code>float</code>, <code>http</code> o <code>1F 20 ?? D5</code>.</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3><span class="en">Rename, comment and patch</span><span class="tl">Mag-rename, comment at patch</span></h3>
+        <ul class="en">
+          <li>Long-press a line, or tap <kbd>Edit</kbd>.</li>
+          <li><b>Patch…</b> offers NOP, invert or always take a branch, write hex bytes, or make a function return true, false, a number or a float.</li>
+          <li><b>Undo patch</b> reverts it. The <b>Notes</b> tab lists your bookmarks, comments, names and patches.</li>
+          <li><kbd>Export</kbd> ▸ <b>Save patched .so</b> writes a new file.</li>
+        </ul>
+        <ul class="tl">
+          <li>I-long-press ang linya, o pindutin ang <kbd>Edit</kbd>.</li>
+          <li>Sa <b>Patch…</b>: NOP, baliktarin o palaging tumalon sa branch, sumulat ng hex bytes, o gawing true, false, numero o float ang return ng function.</li>
+          <li>Ibinabalik ng <b>Undo patch</b>. Nasa <b>Notes</b> tab ang bookmarks, comments, pangalan at patches mo.</li>
+          <li><kbd>Export</kbd> ▸ <b>Save patched .so</b> para gumawa ng bagong file.</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3><span class="en">Export and compare</span><span class="tl">Mag-export at mag-compare</span></h3>
+        <ul class="en">
+          <li><kbd>Export</kbd> saves <code>.lst</code> (full disassembly), <code>.c</code> (pseudocode) or <code>.cs</code> (IL2CPP).</li>
+          <li>To compare versions, open the <b>new</b> one, go to the <b>Diff</b> tab and pick the <b>old</b> one. Your names and comments can be copied over.</li>
+        </ul>
+        <ul class="tl">
+          <li>Sine-save ng <kbd>Export</kbd> ang <code>.lst</code> (buong disasm), <code>.c</code> (pseudocode) o <code>.cs</code> (IL2CPP).</li>
+          <li>Para mag-compare, buksan ang <b>bago</b>, pumunta sa <b>Diff</b> tab at piliin ang <b>luma</b>. Pwedeng kopyahin ang mga pangalan at comment mo.</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3>IL2CPP<span class="tag">BETA</span></h3>
+        <ul class="en">
+          <li>Open <code>libil2cpp.so</code> from installed apps or an APK; the metadata loads automatically.</li>
+          <li>Or tap the <b>IL2CPP</b> tab to load <code>global-metadata.dat</code> yourself.</li>
+          <li>ARM64 only, metadata versions 27 to 31. Encrypted metadata is not supported.</li>
+        </ul>
+        <ul class="tl">
+          <li>Buksan ang <code>libil2cpp.so</code> mula sa installed apps o APK; kusang maglo-load ang metadata.</li>
+          <li>O pindutin ang <b>IL2CPP</b> tab para ikaw mismo ang mag-load ng <code>global-metadata.dat</code>.</li>
+          <li>ARM64 lang, metadata version 27 hanggang 31. Hindi suportado ang naka-encrypt na metadata.</li>
+        </ul>
+      </div></li>
+      <li class="step reveal"><div>
+        <h3>Python</h3>
+        <ul class="en">
+          <li>Tap <kbd>Python script…</kbd> on the start page, or <kbd>Python</kbd> in the toolbar.</li>
+          <li>Pick one of the <kbd>Examples</kbd>, then press <kbd>▶ Run</kbd>. <kbd>■ Stop</kbd> ends a long loop.</li>
+          <li><kbd>Open .py</kbd> and <kbd>Save .py</kbd> keep your own scripts. <code>hexlens.help()</code> lists every function.</li>
+        </ul>
+        <ul class="tl">
+          <li>Pindutin ang <kbd>Python script…</kbd> sa start page, o <kbd>Python</kbd> sa toolbar.</li>
+          <li>Pumili sa <kbd>Examples</kbd>, tapos <kbd>▶ Run</kbd>. Pinapahinto ng <kbd>■ Stop</kbd> ang mahabang loop.</li>
+          <li>Pang-bukas at save ng sarili mong script ang <kbd>Open .py</kbd> at <kbd>Save .py</kbd>. Lahat ng function ay nasa <code>hexlens.help()</code>.</li>
+        </ul>
+      </div></li>
+    </ol>
+  </section>
+
+  <section id="python">
+    <p class="eyebrow">; python</p>
+    <h2><span class="en">Script the boring parts</span><span class="tl">I-script ang paulit-ulit</span></h2>
+    <p class="sub"><span class="en">Python 3.11 is built in. Import <code>hexlens</code> to work with the open library.</span><span class="tl">May kasamang Python 3.11. I-import ang <code>hexlens</code> para magamit ang naka-bukas na library.</span></p>
+    <div class="two reveal">
+      <div>
+        <div class="code">
+          <header><span>script.py</span><button class="copy" type="button" id="copy">Copy</button></header>
+<pre id="sample"><span class="k">import</span> hexlens
+
+<span class="c"># Functions that look like they return true or false</span>
+<span class="k">for</span> f <span class="k">in</span> hexlens.functions():
+    <span class="k">if</span> <span class="s">"bool"</span> <span class="k">in</span> f.traits:
+        print(hex(f.address), f.name)
+
+<span class="c"># Who uses a string?</span>
+<span class="k">for</span> s <span class="k">in</span> hexlens.strings(<span class="s">"http"</span>):
+    print(s.text, hexlens.xrefs(s.address))
+
+<span class="c"># Change the library (remove the # to use)</span>
+<span class="c"># hexlens.rename(address, "isReady")</span>
+<span class="c"># hexlens.ret_true(address)</span></pre>
+        </div>
+        <p class="warn"><span class="en">⚠ Only run scripts you trust. A script can read and change the open library and HexLens data.</span><span class="tl">⚠ Mga pinagkakatiwalaang script lang ang patakbuhin. Kayang basahin at baguhin ng script ang naka-bukas na library at data ng HexLens.</span></p>
+      </div>
+      <dl class="api">
+        <dt>functions() · function(addr_or_name)</dt><dd><span class="en">List or find functions.</span><span class="tl">Ilista o hanapin ang mga function.</span></dd>
+        <dt>strings(containing) · xrefs(address)</dt><dd><span class="en">Find strings and who refers to them.</span><span class="tl">Maghanap ng string at kung sino ang gumagamit.</span></dd>
+        <dt>disasm(address, count) · pseudocode(address)</dt><dd><span class="en">Read the code.</span><span class="tl">Basahin ang code.</span></dd>
+        <dt>read(address, size) · find_bytes(pattern)</dt><dd><span class="en">Work with raw bytes.</span><span class="tl">Gumamit ng raw bytes.</span></dd>
+        <dt>rename() · comment() · bookmark()</dt><dd><span class="en">Annotate in bulk.</span><span class="tl">Maramihang pag-annotate.</span></dd>
+        <dt>patch() · nop() · ret_true() · ret_int() · unpatch()</dt><dd><span class="en">Patch and undo.</span><span class="tl">Mag-patch at mag-undo.</span></dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="faq">
+    <p class="eyebrow">; faq</p>
+    <h2><span class="en">Questions</span><span class="tl">Mga tanong</span></h2>
+    <details><summary><span class="en">Do I need root?</span><span class="tl">Kailangan ba ng root?</span></summary>
+      <p><span class="en">No.</span><span class="tl">Hindi.</span></p></details>
+    <details><summary><span class="en">Does patching change the installed app?</span><span class="tl">Nababago ba ang naka-install na app kapag nag-patch?</span></summary>
+      <p><span class="en">No. Patches are saved into a new copy of the .so file when you export it.</span><span class="tl">Hindi. Napupunta ang patch sa bagong kopya ng .so kapag nag-export ka.</span></p></details>
+    <details><summary><span class="en">Is the pseudocode exact?</span><span class="tl">Eksakto ba ang pseudocode?</span></summary>
+      <p><span class="en">No. Pseudocode and types such as bool or float are guesses based on the instructions. Check the disassembly when it matters.</span><span class="tl">Hindi. Hula batay sa instructions ang pseudocode at mga type gaya ng bool o float. I-check ang disasm kapag mahalaga.</span></p></details>
+    <details><summary><span class="en">Why is the APK about 31 MB?</span><span class="tl">Bakit mga 31 MB ang APK?</span></summary>
+      <p><span class="en">It includes a complete Python for both 64-bit and 32-bit ARM phones.</span><span class="tl">Kasama ang buong Python para sa 64-bit at 32-bit na ARM phone.</span></p></details>
+  </section>
+
+  <div class="final reveal">
+    <h2><span class="en">Ready to look inside?</span><span class="tl">Handa ka na bang silipin ang loob?</span></h2>
+    <p><span class="en">Use HexLens only on software you are allowed to analyze or modify.</span><span class="tl">Gamitin ang HexLens sa software lang na pinapayagan kang suriin o baguhin.</span></p>
+    <div class="cta"><a class="btn main" data-github href="#install"><svg><use href="#i-dl"/></svg><span class="en">Download on GitHub</span><span class="tl">I-download sa GitHub</span></a></div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">HexLens · developed by <a href="https://t.me/hexedpogi">@hexedpogi</a></div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  root.classList.add("js");
+
+  // On GitHub Pages the address says whose repository this is: owner.github.io/repository/
+  var host = location.hostname;
+  if (/\.github\.io$/.test(host)) {
+    var owner = host.split(".")[0];
+    var repo = location.pathname.split("/")[1] || host;
+    var url = "https://github.com/" + owner + "/" + repo + "/releases/latest";
+    document.querySelectorAll("[data-github]").forEach(function (a) { a.href = url; });
+  }
+
+  // Screenshots
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  var shot = document.getElementById("shot");
+  var tabText = document.getElementById("tabtext");
+  function current() { return tabs.filter(function (t) { return t.getAttribute("aria-selected") === "true"; })[0]; }
+  function describe() { tabText.textContent = current().getAttribute("data-" + root.getAttribute("data-lang")); }
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      tabs.forEach(function (t) { t.setAttribute("aria-selected", t === tab ? "true" : "false"); });
+      shot.src = "shots/" + tab.getAttribute("data-shot") + ".png";
+      shot.alt = tab.querySelector("b").textContent + " screen";
+      describe();
+    });
+  });
+
+  // Language
+  function setLang(lang) {
+    root.setAttribute("data-lang", lang);
+    root.lang = lang;
+    describe();
+  }
+  var saved = null;
+  try { saved = localStorage.getItem("hexlens-lang"); } catch (e) {}
+  setLang(saved === "tl" ? "tl" : "en");
+  document.getElementById("lang").addEventListener("click", function () {
+    var next = root.getAttribute("data-lang") === "en" ? "tl" : "en";
+    setLang(next);
+    try { localStorage.setItem("hexlens-lang", next); } catch (e) {}
+  });
+
+  // Copy the sample script
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function () {
+    var text = document.getElementById("sample").textContent;
+    var done = function (ok) {
+      copy.textContent = ok ? "Copied ✓" : "Select and copy";
+      setTimeout(function () { copy.textContent = "Copy"; }, 1800);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    else done(false);
+  });
+
+  // Fade sections in as they scroll into view
+  var items = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+      });
+    }, { threshold: 0.05 });
+    items.forEach(function (el) { seen.observe(el); });
+  } else {
+    items.forEach(function (el) { el.classList.add("in"); });
+  }
+})();
+</script>
+</body>
+</html>
