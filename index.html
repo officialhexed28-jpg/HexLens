@@ -244,7 +244,7 @@
       <div class="badges">
         <span>Android 8.0+</span>
         <span><span class="en">No root</span><span class="tl">Walang root</span></span>
-        <span><span class="en">Works offline</span><span class="tl">Gumagana offline</span></span>
+        <span><span class="en">Analysis stays on your phone</span><span class="tl">Nasa phone mo ang pagsusuri</span></span>
         <span><span class="en">About 31 MB</span><span class="tl">Mga 31 MB</span></span>
       </div>
     </div>
@@ -277,17 +277,19 @@
       <article class="card reveal"><div class="ico"><svg><use href="#i-py"/></svg></div><h3>Python</h3>
         <p><span class="en">Search, rename, comment and patch in bulk with your own scripts.</span><span class="tl">Maghanap, mag-rename, mag-comment at mag-patch nang maramihan gamit ang script.</span></p></article>
       <article class="card reveal"><div class="ico"><svg><use href="#i-patch"/></svg></div><h3>Patcher</h3>
-        <p><span class="en">NOP, flip branches, force return values, then save a new .so. The original stays untouched.</span><span class="tl">NOP, baliktarin ang branch, palitan ang return, tapos i-save bilang bagong .so. Hindi nagagalaw ang original.</span></p></article>
+        <p><span class="en">NOP, flip branches, force return values, or type your own assembly (ARM64, ARM32, Thumb). Undo and redo anything, then save a new .so. The original stays untouched.</span><span class="tl">NOP, baliktarin ang branch, palitan ang return, o mag-type ng sariling assembly (ARM64, ARM32, Thumb). May undo at redo, tapos i-save bilang bagong .so. Hindi nagagalaw ang original.</span></p></article>
       <article class="card reveal"><div class="ico"><svg><use href="#i-search"/></svg></div><h3>Search</h3>
-        <p><span class="en">Names, strings, float and bool functions, disassembly text and byte patterns.</span><span class="tl">Pangalan, strings, float at bool na function, disasm text at byte pattern.</span></p></article>
+        <p><span class="en">Names, methods, strings, disassembly text and byte patterns. “Smart” search finds functions by what they do, like adding two numbers.</span><span class="tl">Pangalan, methods, strings, disasm text at byte pattern. Hinahanap ng “smart” search ang function ayon sa ginagawa nito, gaya ng pagdagdag ng dalawang numero.</span></p></article>
       <article class="card reveal"><div class="ico"><svg><use href="#i-box"/></svg></div><h3><span class="en">Open anything</span><span class="tl">Buksan ang kahit alin</span></h3>
         <p><span class="en">Pick a library from an installed app, or open a .so, ELF or APK file.</span><span class="tl">Pumili ng library sa naka-install na app, o magbukas ng .so, ELF o APK.</span></p></article>
       <article class="card reveal"><div class="ico"><svg><use href="#i-unity"/></svg></div><h3>IL2CPP<span class="tag">BETA</span></h3>
         <p><span class="en">Classes, field offsets, method offsets and a C# dump for Unity games.</span><span class="tl">Classes, field offset, method offset at C# dump para sa Unity games.</span></p></article>
       <article class="card reveal"><div class="ico"><svg><use href="#i-diff"/></svg></div><h3>Diff &amp; export</h3>
         <p><span class="en">Compare two versions of a library. Export .lst, .c, .cs or a patched .so.</span><span class="tl">I-compare ang dalawang version. Mag-export ng .lst, .c, .cs o patched .so.</span></p></article>
-      <article class="card wide reveal"><div class="ico"><svg><use href="#i-shield"/></svg></div><h3><span class="en">Offline and private</span><span class="tl">Offline at pribado</span></h3>
-        <p><span class="en">HexLens has no internet permission, so what you analyze stays on your phone.</span><span class="tl">Walang internet permission ang HexLens, kaya nananatili sa phone mo ang sinusuri mo.</span></p></article>
+      <article class="card wide reveal"><div class="ico"><svg><use href="#i-search"/></svg></div><h3><span class="en">AI assistant<span class="tag">NEW</span></span><span class="tl">AI assistant<span class="tag">BAGO</span></span></h3>
+        <p><span class="en">Ask in your own words, like “give me the gun methods” or “find the function that adds two numbers”. The AI searches the library, reads the disassembly and answers. It is read-only and uses your own free Google Gemini key.</span><span class="tl">Magtanong sa sarili mong salita, gaya ng “give me the gun methods” o “find the function that adds two numbers”. Hahanapin ng AI ang library, babasahin ang disassembly at sasagot. Read-only ito at gamit ang sarili mong libreng Google Gemini key.</span></p></article>
+      <article class="card wide reveal"><div class="ico"><svg><use href="#i-shield"/></svg></div><h3><span class="en">Private by default</span><span class="tl">Pribado bilang default</span></h3>
+        <p><span class="en">Everything runs on your phone. Only the optional AI assistant goes online, and only after you agree, using your own key. Without it, HexLens never touches the internet.</span><span class="tl">Sa phone mo tumatakbo ang lahat. Ang optional na AI assistant lang ang gumagamit ng internet, at pagkatapos mo lang pumayag, gamit ang sarili mong key. Kapag hindi mo ginamit, hindi gumagamit ng internet ang HexLens.</span></p></article>
     </div>
   </section>
 
@@ -458,6 +460,8 @@
         <dt>read(address, size) · find_bytes(pattern)</dt><dd><span class="en">Work with raw bytes.</span><span class="tl">Gumamit ng raw bytes.</span></dd>
         <dt>rename() · comment() · bookmark()</dt><dd><span class="en">Annotate in bulk.</span><span class="tl">Maramihang pag-annotate.</span></dd>
         <dt>patch() · nop() · ret_true() · ret_int() · unpatch()</dt><dd><span class="en">Patch and undo.</span><span class="tl">Mag-patch at mag-undo.</span></dd>
+        <dt>write_asm(address, source) · assemble()</dt><dd><span class="en">Write assembly text as code.</span><span class="tl">Isulat ang assembly text bilang code.</span></dd>
+        <dt>search_methods(query) · ask(question)</dt><dd><span class="en">Find methods, or ask in words.</span><span class="tl">Maghanap ng methods, o magtanong sa salita.</span></dd>
       </dl>
     </div>
   </section>
@@ -471,6 +475,10 @@
       <p><span class="en">No. Patches are saved into a new copy of the .so file when you export it.</span><span class="tl">Hindi. Napupunta ang patch sa bagong kopya ng .so kapag nag-export ka.</span></p></details>
     <details><summary><span class="en">Is the pseudocode exact?</span><span class="tl">Eksakto ba ang pseudocode?</span></summary>
       <p><span class="en">No. Pseudocode and types such as bool or float are guesses based on the instructions. Check the disassembly when it matters.</span><span class="tl">Hindi. Hula batay sa instructions ang pseudocode at mga type gaya ng bool o float. I-check ang disasm kapag mahalaga.</span></p></details>
+    <details><summary><span class="en">Does HexLens send my files anywhere?</span><span class="tl">May pinapadala bang file ang HexLens?</span></summary>
+      <p><span class="en">No, not unless you use the AI assistant. When you ask the AI a question, your question and the parts of the library it looks at (function names, strings, disassembly) are sent to Google Gemini with your own key. It asks for your OK first. Everything else stays on your phone.</span><span class="tl">Hindi, maliban kung gagamitin mo ang AI assistant. Kapag nagtanong ka sa AI, ang tanong mo at ang mga bahagi ng library na tinitingnan nito (pangalan ng function, strings, disassembly) ay ipinapadala sa Google Gemini gamit ang sarili mong key. Hihingi muna ito ng pahintulot mo. Nasa phone mo ang lahat ng iba pa.</span></p></details>
+    <details><summary><span class="en">How do I get the AI key?</span><span class="tl">Paano kumuha ng AI key?</span></summary>
+      <p><span class="en">Open aistudio.google.com/apikey, create a free key, then paste it under AI → Key in HexLens. It is stored encrypted on your phone. The free plan has limits, so wait a minute if it says the limit is used up.</span><span class="tl">Buksan ang aistudio.google.com/apikey, gumawa ng libreng key, tapos i-paste sa AI → Key sa HexLens. Naka-encrypt itong iniimbak sa phone mo. May limit ang libreng plan, kaya maghintay ng isang minuto kung sinabing naubos na.</span></p></details>
     <details><summary><span class="en">Why is the APK about 31 MB?</span><span class="tl">Bakit mga 31 MB ang APK?</span></summary>
       <p><span class="en">It includes a complete Python for both 64-bit and 32-bit ARM phones.</span><span class="tl">Kasama ang buong Python para sa 64-bit at 32-bit na ARM phone.</span></p></details>
   </section>
